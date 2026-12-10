@@ -45,7 +45,7 @@ from ui import (AMBER, BG, BLUE, DIM, DKAMBER, DKGREEN, DKRED, FAINT, GREEN, H, 
                 fit, font, keycap, ms, nice, paste_asset, rj45, scrollbar, set_scale, tag,
                 vendor_color, warn_icon)
 
-VERSION = "0.3.2"
+VERSION = "0.3.3"
 SCREENS = ["STAT", "DHCP", "VLAN", "PING", "NET", "ARP", "PORT", "LOG"]
 LONG_PRESS = 0.8
 KEY_S, KEY_X, KEY_I, KEY_L = 31, 45, 23, 38
