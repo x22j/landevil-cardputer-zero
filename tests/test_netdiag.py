@@ -86,6 +86,25 @@ class Parse(unittest.TestCase):
         r = netdiag._normalize_lldpd(data, "eth0")
         self.assertEqual((r["name"], r["port"], r["mgmt_ip"]), ("core-sw", "Te1/1", "10.0.0.1"))
 
+    def test_aruba_local_port_id_uses_descr(self):
+        # ArubaOS-Switch 16.x: Port ID subtype 7 = ifIndex, name in Port Descr (issue #1)
+        def frame(pid, descr):
+            return SRC + SRC + b"\x88\xcc" + (lldp_tlv(1, b"\x04" + SRC) + lldp_tlv(2, pid) +
+                                              lldp_tlv(3, b"\x00\x78") + lldp_tlv(4, descr) +
+                                              lldp_tlv(5, b"aruba-5406") + lldp_tlv(0, b""))
+        r = netdiag.parse_lldp(frame(b"\x0798", b"D2"))
+        self.assertEqual((r["port"], r["port_descr"]), ("D2", "D2"))
+        # free-text description: keep the number rather than show a sentence
+        self.assertEqual(netdiag.parse_lldp(frame(b"\x0798", b"desk 12 printer"))["port"], "98")
+        # interface-name subtype is never replaced
+        self.assertEqual(netdiag.parse_lldp(frame(b"\x0512", b"D2"))["port"], "12")
+
+    def test_lldpd_aruba_local_port_id(self):
+        data = {"lldp": {"interface": {"eth0": {"via": "LLDP",
+            "chassis": {"aruba-5406": {"id": {"type": "mac", "value": "00:25:84:aa:10:3f"}}},
+            "port": {"id": {"type": "local", "value": "98"}, "descr": "D2"}}}}}
+        self.assertEqual(netdiag._normalize_lldpd(data, "eth0")["port"], "D2")
+
     def test_lldpd_empty(self):
         self.assertIsNone(netdiag._normalize_lldpd({"lldp": {}}, "eth0"))
 

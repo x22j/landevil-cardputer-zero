@@ -27,7 +27,7 @@ CardputerZero the keyboard and screen are the whole interface.
 |---|---|
 | **STAT** | Link + speed ladder + duplex, flap counter (kernel `carrier_changes`), IP/GW/DNS. Neighbor card: switch, port, native VLAN, mgmt IP, **PoE** (802.3af/at class + watts, LLDP-MED, CDP), **voice VLAN** (LLDP-MED / CDP), and the switch's own speed/duplex. Alerts on **speed/duplex mismatch**, half duplex, 10M links and recent flaps. **802.1X**: the switch's EAP-Request/Identity frames are heard passively, so a port that wants a login gets an `802.1X` tag and a "needs login, no DHCP until then" alert (or "authentication failed", or "in via MAB / guest VLAN?" when you got an address anyway). |
 | **DHCP** | Broadcasts one DHCPDISCOVER (no lease taken) and lists **every** server that offers: offered IP, gateway, DNS, lease, domain, TFTP/boot, relay. Two or more servers -> red **possible rogue** banner. |
-| **VLAN** | `S` watches 802.1Q-tagged frames on a trunk (passive): per VLAN frames, hosts, guessed subnet, merged with what the switch advertises (native / voice / named VLANs). `Enter` **joins** the selected (or typed) VLAN: creates `eth0.N`, gets a DHCP lease, and DHCP/Ping/ARP/Port then run on that VLAN (header shows `V30`). `X` leaves (DHCPRELEASE + link removed); exiting the app always cleans up. No default route is added, so Wi-Fi/SSH are unaffected. |
+| **VLAN** | `S` watches 802.1Q-tagged frames on a trunk (passive): per VLAN frames, hosts, guessed subnet, merged with what the switch advertises (native / voice / named VLANs). `Enter` **joins** the selected (or typed) VLAN: creates `eth0.N`, gets a DHCP lease, and DHCP/Ping/ARP/Port then run on that VLAN (header shows `V30`). `L` leaves (`X` on the uConsole) (DHCPRELEASE + link removed); exiting the app always cleans up. No default route is added, so Wi-Fi/SSH are unaffected. |
 | **PING** | Live RTT bar graph (lost = red X) + recv/loss/avg/min-max tiles. |
 | **NET** | One key, three answers for the host you type: **DNS** (asks the DNS servers *this port* got from DHCP, not a VPN's resolver), **internet** (`generate_204`: online, **captive portal** with its redirect host, or blocked) and a **traceroute** (UDP probes, no root or `traceroute` package needed). All pinned to the wired port. |
 | **ARP** | Subnet sweep (capped /24) with MAC vendors. Paced at 12 ARP/s (4/s without root, since the kernel retries) to stay under switch ARP-inspection limits such as Cisco DAI's default 15/s, which err-disables the port; a /24 takes about 20 s. |
@@ -38,8 +38,9 @@ CardputerZero the keyboard and screen are the whole interface.
 
 | Key | Does |
 |---|---|
-| Left / Right, Tab | switch tab |
-| Up / Down | scroll / select |
+| Left / Right, Tab | switch tab (Cardputer: `Z` / `C`, no Fn needed) |
+| Up / Down | scroll / select (Cardputer: `F` / `X`, no Fn needed) |
+| Space | Cardputer: start typing; any other character or Backspace also starts it, except F/X/Z/C. Esc or Enter ends typing. |
 | Enter | run the tab's probe |
 | Esc | stop / clear / back to STAT; **hold** to exit |
 | Ctrl+S (or Print on the uConsole) | save the screen as a PNG in `~/landevil/screenshots/` |

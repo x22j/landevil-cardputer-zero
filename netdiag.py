@@ -202,6 +202,7 @@ def parse_lldp(frame):
     if len(frame) < 16 or frame[12:14] != b"\x88\xcc":
         return None
     r = _blank("LLDP", frame)
+    local_id = False
     pos = 14
     n = len(frame)
     while pos + 2 <= n:
@@ -217,6 +218,7 @@ def parse_lldp(frame):
             r["chassis"] = _mac(v[1:7]) if v[0] == 4 and ln == 7 else _txt(v[1:])
         elif t == 2 and ln > 1:              # Port ID
             r["port"] = _mac(v[1:7]) if v[0] == 3 and ln == 7 else _txt(v[1:])
+            local_id = v[0] == 7
         elif t == 4:                         # Port Description
             r["port_descr"] = _txt(v)
         elif t == 5:                         # System Name
@@ -231,9 +233,21 @@ def parse_lldp(frame):
             _lldp_org(r, v[0:3], v[3], v[4:])
         pos += ln
     r["name"] = r["name"] or r["chassis"]
+    r["port"] = port_name(r["port"], local_id, r["port_descr"])
     if not any(r[k] for k in ("name", "port", "mgmt_ip")):
         return None
     return r
+
+
+def port_name(port_id, local, descr):
+    """The port name to show. ArubaOS-Switch (ProCurve) sends a locally
+    assigned Port ID that is just the ifIndex ("98") and the real name ("D2")
+    in Port Description. Use the description then, if it looks like a port
+    name and not free text a person typed."""
+    if (local and port_id and port_id.isdigit() and descr
+            and len(descr) <= 12 and " " not in descr):
+        return descr
+    return port_id
 
 
 def _lldp_org(r, oui, sub, v):
@@ -637,8 +651,12 @@ def _normalize_lldpd(data, iface):
     if isinstance(port, list):
         port = port[0] if port else None
     if isinstance(port, dict):
-        r["port"] = _t(port.get("id"))
+        pid = port.get("id")
+        if isinstance(pid, list):
+            pid = pid[0] if pid else None
+        local = isinstance(pid, dict) and pid.get("type") == "local"
         r["port_descr"] = _t(port.get("descr"))
+        r["port"] = port_name(_t(pid), local, r["port_descr"])
         an = port.get("auto-negotiation")
         if isinstance(an, list):
             an = an[0] if an else None
