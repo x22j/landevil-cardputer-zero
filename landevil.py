@@ -48,7 +48,10 @@ from ui import (AMBER, BG, BLUE, DIM, DKAMBER, DKGREEN, DKRED, FAINT, GREEN, H, 
 VERSION = "0.3.2"
 SCREENS = ["STAT", "DHCP", "VLAN", "PING", "NET", "ARP", "PORT", "LOG"]
 LONG_PRESS = 0.8
-KEY_S, KEY_X, KEY_I = 31, 45, 23
+KEY_S, KEY_X, KEY_I, KEY_L = 31, 45, 23, 38
+# The Cardputer prints its arrows on these letters (Fn layer): F up, X down,
+# Z left, C right. With letter_nav on they also work without Fn.
+LETTER_ARROWS = {33: KEY["UP"], 45: KEY["DOWN"], 44: KEY["LEFT"], 46: KEY["RIGHT"]}
 LLDPD_HINT_AFTER = 30         # s of silence on STAT before suggesting lldpd
 KEY_RIGHTCTRL, KEY_SYSRQ = 97, 99           # SysRq = the Print key
 
@@ -100,8 +103,10 @@ class Job:
 # ---------------------------------------------------------------------------
 
 class App:
-    def __init__(self, demo=None, welcome=False):
+    def __init__(self, demo=None, welcome=False, letter_nav=True):
         self.demo = demo
+        self.letter_nav = letter_nav       # F/X/Z/C are arrows (Cardputer keyboard)
+        self.typing = False                # ...except while editing a text field
         self.welcome = welcome             # first-launch permissions pop-up showing
         self.welcome_first = welcome       # opened at launch (vs. from the STAT hint)
         self.install = None                # lldpd install Job
@@ -306,15 +311,20 @@ class App:
         name = SCREENS[self.screen]
         job = self.jobs.get(name)
         running = job is not None and job.running
+        if self.letter_nav and not self.typing:
+            code = LETTER_ARROWS.get(code, code)
         if code == KEY["RIGHT"] or (code == KEY["TAB"] and not self.shift):
+            self.typing = False
             self.screen = (self.screen + 1) % len(SCREENS)
         elif code == KEY["LEFT"] or (code == KEY["TAB"] and self.shift):
+            self.typing = False
             self.screen = (self.screen - 1) % len(SCREENS)
         elif code in (KEY["UP"], KEY["PAGEUP"]):
             self.scroll[name] = max(0, self.scroll[name] - (1 if code == KEY["UP"] else 6))
         elif code in (KEY["DOWN"], KEY["PAGEDOWN"]):
             self.scroll[name] += 1 if code == KEY["DOWN"] else 6
         elif code in (KEY["ENTER"], KEY["KPENTER"]):
+            self.typing = False
             if name == "VLAN":
                 self.vlan_enter()
             elif not running:
@@ -324,16 +334,23 @@ class App:
             self.welcome, self.welcome_first = True, False
         elif name == "VLAN" and code == KEY_S and not self.fields["VLAN"]:
             self.start("VLAN")
-        elif name == "VLAN" and code == KEY_X:
+        elif name == "VLAN" and code == (KEY_L if self.letter_nav else KEY_X):
             self.vlan_leave()
         elif name in self.fields and not (running and name != "VLAN"):
-            if code == KEY["BACKSPACE"]:
+            # VLAN IDs are digits only, so letters can always move there.
+            can_type = self.letter_nav and name != "VLAN"
+            if can_type and not self.typing and code == KEY["SPACE"]:
+                self.typing = True
+            elif code == KEY["BACKSPACE"]:
+                self.typing = can_type
                 self.fields[name] = self.fields[name][:-1]
             else:
                 c = keychar(code, self.shift)
                 ok, maxlen = FIELD_RULES[name]
-                if c and ok(c) and len(self.fields[name]) < maxlen:
-                    self.fields[name] += c
+                if c and ok(c):
+                    self.typing = can_type
+                    if len(self.fields[name]) < maxlen:
+                        self.fields[name] += c
 
     # ---- first-launch pop-up --------------------------------------------
 
@@ -399,6 +416,9 @@ class App:
                 self.say(f"lldpd install failed: {j.last()}", RED, 5)
 
     def back(self):
+        if self.typing:
+            self.typing = False
+            return
         name = SCREENS[self.screen]
         job = self.jobs.get(name)
         if name == "VLAN" and self.vjoin and self.vjoin.running:
@@ -598,9 +618,13 @@ class App:
                 x = keycap(d, x, y, "S", "watch")
             x = keycap(d, x, y, "Enter", "join")
             if self.joined:
-                keycap(d, x, y, "X", "leave")
+                keycap(d, x, y, "L" if self.letter_nav else "X", "leave")
             else:
                 keycap(d, x, y, "ud", "select")
+            return
+        if self.typing:
+            x = keycap(d, x, y, "Esc", "done typing")
+            keycap(d, x, y, "Enter", "log port" if name == "LOG" else "run")
             return
         if job and job.running:
             x = keycap(d, x, y, "Esc", "stop")
@@ -610,8 +634,10 @@ class App:
                 x = keycap(d, x, y, "Enter", "log port")
             elif name != "STAT":
                 x = keycap(d, x, y, "Enter", "probe" if name == "DHCP" else "run")
+        if self.letter_nav and name in self.fields and not (job and job.running):
+            x = keycap(d, x, y, "Space", "type")
         if name in ("ARP", "DHCP", "LOG", "NET"):
-            keycap(d, x, y, "ud", "scroll")
+            x = keycap(d, x, y, "ud", "scroll")
         elif name == "STAT":
             keycap(d, x, y, "Esc", "hold to exit")
 
@@ -844,11 +870,12 @@ class App:
         d.text((x_left, 25), label, font=font("bold", 10), fill=DIM)
         x0 = x_left + 2 + int(d.textlength(label, font=font("bold", 10))) + 4
         x1 = W - 6 - right_w
+        editing = self.typing or not self.letter_nav or name == "VLAN"
         d.rounded_rectangle([x0, 22, x1, 39], radius=4, fill=PANEL,
-                            outline=LINE if running else AMBER)
+                            outline=LINE if running or not editing else AMBER)
         txt = fit(d, self.fields[name], font("monob", 12), x1 - x0 - 14)
         d.text((x0 + 5, 24), txt, font=font("monob", 12), fill=TEXT)
-        if not running and int(time.monotonic() * 2) % 2 == 0:
+        if not running and editing and int(time.monotonic() * 2) % 2 == 0:
             cx = x0 + 6 + d.textlength(txt, font=font("monob", 12))
             d.rectangle([cx, 25, cx + 1, 36], fill=AMBER)
 
@@ -1495,7 +1522,8 @@ def main():
     shown_at = time.monotonic()
     if kbd is None:
         kbd = Keyboard()
-    app = App(welcome=args.welcome or not firstrun.seen())
+    app = App(welcome=args.welcome or not firstrun.seen(),
+              letter_nav=kbd is not fb)
 
     def on_signal(*_):
         app.quit = True
