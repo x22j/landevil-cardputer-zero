@@ -33,6 +33,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import appliance  # noqa: E402
 import dhcp  # noqa: E402
 import firstrun  # noqa: E402
 import netdiag  # noqa: E402
@@ -459,10 +460,13 @@ class App:
 
     def screenshot(self):
         """Save the current screen (without any message overlay) as a PNG
-        in the desktop user's ~/landevil/screenshots/."""
+        in the desktop user's ~/landevil/screenshots/ (standalone image: on
+        the LANDEVIL partition)."""
         img = self.render()
         home, uid, gid = portlog._owner()
-        folder = os.path.join(home, "landevil", "screenshots")
+        data = appliance.data_dir()
+        folder = os.path.join(data or os.path.join(home, "landevil"), "screenshots")
+        shown = "LANDEVIL/screenshots" if data else "~/landevil/screenshots"
         name = f"landevil-{time.strftime('%Y%m%d-%H%M%S')}-{SCREENS[self.screen].lower()}.png"
         try:
             for d in (os.path.dirname(folder), folder):
@@ -474,7 +478,7 @@ class App:
             img.save(path)
             if uid is not None:
                 os.chown(path, uid, gid)
-            self.say(f"saved ~/landevil/screenshots/{name}")
+            self.say(f"saved {shown}/{name}")
         except OSError as e:
             self.say(f"screenshot failed: {e.strerror or e}", RED)
 

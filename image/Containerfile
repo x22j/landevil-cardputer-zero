@@ -1,0 +1,14 @@
+# Build container for the standalone image: Debian trixie arm64, pinned.
+# On an x86 host it runs through qemu-user (binfmt), so the kernel's arm64
+# build tools and the image's own maintainer scripts run unmodified.
+FROM docker.io/library/debian@sha256:9c6e381421d0f48d1b8133e573f33c185ee16cbf505eda9c4a8a4791b25ea8a6
+ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        mmdebstrap dpkg-dev ca-certificates curl git jq xz-utils \
+        e2fsprogs libarchive13t64 dosfstools mtools fdisk \
+        make gcc-14 gcc-14-for-host linux-base libc6-dev bc bison flex kmod \
+        device-tree-compiler cpp binutils pahole python3 libelf1t64 libssl3t64 \
+        python3-pil python3-numpy fonts-dejavu-core \
+        qemu-system-arm \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /work
