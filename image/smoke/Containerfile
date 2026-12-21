@@ -1,0 +1,4 @@
+# Native x86 container for the QEMU boot test.
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        qemu-system-arm e2fsprogs fdisk systemd && rm -rf /var/lib/apt/lists/*

@@ -1,0 +1,19 @@
+# LAN Devil standalone image, M5Stack CardputerZero (CM0)
+arm_64bit=1
+arm_boost=1
+boot_delay=0
+disable_splash=1
+camera_auto_detect=0
+display_auto_detect=0
+dtparam=i2c_arm=on
+dtparam=spi=on
+dtparam=audio=off
+# Also fixes the core clock, which the panel's SPI clock comes from.
+enable_uart=1
+dtoverlay=vc4-kms-v3d,cma-64
+max_framebuffers=2
+disable_fw_kms_setup=1
+dtoverlay=disable-bt
+dtoverlay=dwc2
+dtoverlay=cardputerzero-v5-overlay
+dtoverlay=bq27220_v5

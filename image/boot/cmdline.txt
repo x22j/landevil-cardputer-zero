@@ -1,0 +1,1 @@
+console=tty1 root=PARTUUID=4c444556-02 rootfstype=ext4 ro rootwait fsck.repair=yes fbcon=map:off vt.global_cursor_default=0 quiet loglevel=3

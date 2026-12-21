@@ -88,6 +88,8 @@ it shows **I install lldpd**, which reopens the pop-up.
 | `assets/`, `packaging/icon.png` | logo and app icon |
 | `packaging/build_deb.py` | builds the `.deb` (uses dpkg-deb if present, otherwise writes it in pure Python); `--target uconsole` for the desktop package |
 | `deploy.sh` | build, scp and `apt install` on a device over SSH |
+| `appliance.py` | standalone image only: data partition, battery, power off |
+| `image/` | builds the standalone microSD image |
 | `app-builder.json` | package + App Store listing metadata |
 | `tests/` | parser/DHCP/VLAN/log tests with synthetic frames and lldpd JSON |
 
@@ -123,6 +125,24 @@ pkexec password prompt) so LLDP/CDP capture, the DHCP probe and the ARP
 sweep work. Same keys as on the Cardputer; hold Esc or close the window to
 quit, F11 toggles fullscreen. `python3 landevil.py --windowed` runs it in a
 normal window on any desktop for development.
+
+### Standalone image (the whole CardputerZero)
+
+A microSD image that boots straight into LAN Devil: a minimal Debian 13 with
+only the drivers and tools the app needs. No launcher, login or sudo; the
+app runs as root from the start and lldpd is built in.
+
+1. Build it (see [image/README.md](image/README.md)): `image/build.sh all`
+2. In Raspberry Pi Imager choose **Use custom**, pick the `.img.xz`, and
+   answer **No** to OS customisation. This erases the card.
+3. Put the card in and switch on.
+
+Differences from the app: holding Esc opens **Power off / Restart / Cancel**,
+the header shows the battery, and the port log and screenshots are on the
+card's `LANDEVIL` partition, which any computer can read. After **Power
+off**, slide the side switch off: software can't cut the power on this board.
+The system partition is read-only. Wi-Fi is off, and there is no SSH; to
+update, flash a new image (copy `ports.csv` off first).
 
 ## Develop off-device
 

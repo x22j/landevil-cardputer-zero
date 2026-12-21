@@ -9,6 +9,5 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         make gcc-14 gcc-14-for-host linux-base libc6-dev bc bison flex kmod \
         device-tree-compiler cpp binutils pahole python3 libelf1t64 libssl3t64 \
         python3-pil python3-numpy fonts-dejavu-core \
-        qemu-system-arm \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /work

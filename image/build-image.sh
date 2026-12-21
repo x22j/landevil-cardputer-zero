@@ -113,6 +113,67 @@ step_drivers() {
         die "no driver claims the Ethernet chip"
 }
 
+# --- rootfs: plain Debian, cached until the package list or snapshot moves --
+
+step_rootfs() {
+    local snap key roots
+    snap=$(jq -r .debian_snapshot "$LOCK")
+    roots=$(awk '!/^#/ && NF {print $1}' "$IMG/packages.list" | paste -sd,)
+    key="$snap $roots"
+    [ -f "$WORK/base.tar" ] && [ "$(cat "$WORK/base.key" 2>/dev/null)" = "$key" ] && return
+    log "rootfs: Debian trixie, snapshot $snap"
+    rm -f "$WORK/base.key"
+    mmdebstrap --mode=root --variant=minbase --architectures=arm64 \
+        --aptopt='APT::Install-Recommends "false"' --aptopt='Acquire::Languages "none"' \
+        --aptopt='Acquire::Queue-Mode "host"' --aptopt='Acquire::Retries "5"' \
+        --dpkgopt='path-exclude=/usr/share/man/*' --dpkgopt='path-exclude=/usr/share/locale/*' \
+        --dpkgopt='path-exclude=/usr/share/doc/*' --dpkgopt='path-include=/usr/share/doc/*/copyright' \
+        --include="$roots" trixie "$WORK/base.tar" \
+        "deb [check-valid-until=no] https://snapshot.debian.org/archive/debian/$snap trixie trixie-updates main" \
+        "deb [check-valid-until=no] https://snapshot.debian.org/archive/debian-security/$snap trixie-security main" \
+        > "$WORK/mmdebstrap.log" 2>&1 || { tail -30 "$WORK/mmdebstrap.log"; die "mmdebstrap failed"; }
+    echo "$key" > "$WORK/base.key"
+}
+
+# --- image: our files on top, then three partitions -------------------------
+
+step_image() {
+    . "$IMG/layout.conf"
+    local root=$WORK/root b=$WORK/img at=$ALIGN_MIB
+    log "customize"
+    rm -rf "$root" "$b"
+    mkdir -p "$root" "$b"
+    # No device nodes: rootless podman can't make them, and the kernel mounts
+    # its own /dev before init.
+    tar -xpf "$WORK/base.tar" -C "$root" --numeric-owner --exclude='./dev/*'
+    STAGE=$STAGE KVER=$KVER bash "$IMG/customize.sh" "$root"
+    tar -cf "$b/root.tar" -C "$root" --numeric-owner --xattrs --exclude='./dev/*' --exclude='./proc/*' --exclude='./sys/*' .
+
+    log "partitions"
+    mkfs.vfat -F 32 -n BOOT -C "$b/boot.vfat" $((BOOT_MIB * 1024)) >/dev/null
+    mcopy -s -i "$b/boot.vfat" "$BOOT"/* "$IMG/boot/config.txt" "$IMG/boot/cmdline.txt" ::/
+    mdel -i "$b/boot.vfat" ::/bcm2710-rpi-3-b.dtb          # for the QEMU test only
+    mke2fs -q -t ext4 -L rootfs -m 0 -d "$b/root.tar" "$b/root.ext4" "${ROOT_MIB}M"
+    mkfs.vfat -F 32 -n LANDEVIL -C "$b/data.vfat" $((DATA_MIB * 1024)) >/dev/null
+
+    local img=$b/landevil.img p size
+    truncate -s $((ALIGN_MIB + BOOT_MIB + ROOT_MIB + DATA_MIB))M "$img"
+    sfdisk -q "$img" <<SFDISK
+label: dos
+label-id: 0x$DISK_ID
+start=$((ALIGN_MIB * 2048)), size=$((BOOT_MIB * 2048)), type=c, bootable
+size=$((ROOT_MIB * 2048)), type=83
+size=$((DATA_MIB * 2048)), type=c
+SFDISK
+    for p in "boot.vfat $BOOT_MIB" "root.ext4 $ROOT_MIB" "data.vfat $DATA_MIB"; do
+        size=${p#* }
+        dd if="$b/${p% *}" of="$img" bs=1M seek="$at" conv=notrunc,sparse status=none
+        at=$((at + size))
+    done
+    local v; v=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' "$SRC"/{landevil,ui}.py | head -1)
+    cp --sparse=always "$img" "$OUT/landevil-cardputerzero-${v:?no VERSION}.img"
+}
+
 step_test() { cd "$SRC" && python3 -B -m unittest discover -s tests; }
 
 step_preview() { cd "$SRC" && python3 -B landevil.py --preview "$OUT/preview"; }
@@ -120,6 +181,9 @@ step_preview() { cd "$SRC" && python3 -B landevil.py --preview "$OUT/preview"; }
 case ${1:-} in
     fetch) step_fetch ;;
     drivers) step_drivers ;;
+    rootfs) step_rootfs ;;
+    image) step_image ;;
+    check) bash "$IMG/check.sh" "${2:-$WORK/img/landevil.img}" "$WORK/root" ;;
     preview) step_preview ;;
     test) step_test ;;
     shell) exec bash ;;

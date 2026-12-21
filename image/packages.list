@@ -1,0 +1,20 @@
+# What the image asks for; apt adds dependencies. Recommends are off.
+systemd-sysv          init
+udev                  device nodes, driver loading
+dbus                  system bus, for NetworkManager
+kmod                  module loading
+iproute2              ip: VLAN join, addresses
+iputils-ping          the PING tab
+e2fsprogs             checks the system partition
+dosfstools            checks the LANDEVIL partition
+tzdata                local time in the port log
+systemd-timesyncd     network time
+network-manager       DHCP on the wired port; later, the Wi-Fi hotspot
+wpasupplicant         Wi-Fi for NetworkManager (radio off at boot)
+wireless-regdb        Wi-Fi channel rules
+dnsmasq-base          DHCP for hotspot clients
+lldpd                 switch neighbors
+python3               the app
+python3-pil           the app
+python3-numpy         the app
+fonts-dejavu-core     the app

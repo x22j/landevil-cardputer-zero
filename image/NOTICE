@@ -1,0 +1,14 @@
+The standalone image contains software under its own licenses, among them:
+
+- Linux kernel (GPL-2.0), Raspberry Pi build. Source: the "linux" source
+  package at https://archive.raspberrypi.com/debian, version in lock.json.
+- CardputerZero drivers (GPL-2.0, MIT) by M5Stack. Source:
+  https://github.com/m5stack/m5stack-linux-dtoverlays, commit in lock.json.
+- Raspberry Pi boot firmware and Broadcom/Cypress Wi-Fi firmware
+  (redistributable binaries). See LICENCE.broadcom on the BOOT partition and
+  /usr/share/doc/firmware-brcm80211/copyright.
+- Debian packages. Licenses are in /usr/share/doc/*/copyright; sources at
+  https://snapshot.debian.org, at the timestamp in lock.json.
+
+The build approach owes a lot to Gh0st OS by therezor (MIT):
+https://github.com/therezor/CardPuterZeroOS

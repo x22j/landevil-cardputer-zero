@@ -1,0 +1,12 @@
+[Unit]
+Description=Fixed name and MAC address for the Ethernet port
+DefaultDependencies=no
+Before=systemd-udevd.service systemd-udev-trigger.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/landevil/set-mac
+
+[Install]
+WantedBy=sysinit.target
