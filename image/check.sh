@@ -53,6 +53,15 @@ app() {
     chroot "$root" sh -c 'd=$(mktemp -d); python3 -B /opt/landevil/landevil.py --preview "$d" >/dev/null &&
         [ -s "$d/power-menu.png" ]; r=$?; rm -rf "$d"; exit $r'
 }
+# The LCD sits on SPI, where the kernel announces only "spi:st7789v_lcd": no
+# module claims that name, so the driver has to be loaded by name.
+panel() {
+    grep -qx panel-mipi-dbi-m "$root/etc/modules-load.d/landevil.conf" || { echo "panel driver is not loaded at boot"; return 1; }
+    ls "$root"/usr/lib/modules/*/extra/panel-mipi-dbi-m.ko "$root/usr/lib/firmware/cardputerzero,st7789v_lcd.bin" &&
+        mcopy -n -i "$t/boot" ::/overlays/cardputerzero-v5-overlay.dtbo "$t/v5.dtbo" &&
+        grep -qa panel-mipi-dbi-m5stack "$t/v5.dtbo" &&
+        grep -q 'of:.*Cpanel-mipi-dbi-m5stack ' "$root"/usr/lib/modules/*/modules.alias
+}
 no_account() { ! grep -vE '^[^:]+:[!*]' "$root/etc/shadow"; }
 
 ok "three partitions" table
@@ -67,6 +76,7 @@ ok "no sudo, SSH or Bluetooth" absent
 ok "no account can log in" no_account
 ok "Wi-Fi present, off at boot" wifi
 ok "fixed MAC address" mac
+ok "LCD driver loaded at boot" panel
 ok "the app runs in the image" app
 echo "installed: $(du -smx "$root" | cut -f1) MB, $(chroot "$root" dpkg-query -W | wc -l) packages"
 [ $fails = 0 ]

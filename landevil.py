@@ -52,6 +52,7 @@ LONG_PRESS = 0.8
 POWER_MENU = ["Power off", "Restart", "Cancel"]   # standalone image: hold Esc
 GOODBYE = {"poweroff": ("Shutting down", "Then slide the side switch off"),
            "reboot": ("Restarting", "")}
+PANEL_WAIT = 30                             # s for the LCD driver at boot
 BATTERY_EVERY = 10                          # s between battery reads
 KEY_S, KEY_X, KEY_I, KEY_L = 31, 45, 23, 38
 # The Cardputer prints its arrows on these letters (Fn layer): F up, X down,
@@ -1598,14 +1599,23 @@ def main():
             print(f"landevil: window: {e}", file=sys.stderr)
             return 1
     else:
-        from device import Framebuffer, Keyboard
+        from device import Framebuffer, Keyboard, prefer_builtin
+        panel = card = None
+        if args.standalone:
+            found = appliance.wait_for_panel(PANEL_WAIT)
+            if not found:
+                print("landevil: the LCD did not appear", file=sys.stderr)
+                return 1                   # systemd starts us again
+            panel, card = found
         try:
-            fb = Framebuffer()
+            fb = Framebuffer(panel)
         except (OSError, RuntimeError) as e:
             print(f"landevil: framebuffer: {e}", file=sys.stderr)
             return 1
         kbd = None
     fb.show(splash())
+    if args.standalone:
+        appliance.wake_panel(card)         # after drawing, so it lights up on the splash
     shown_at = time.monotonic()
     if kbd is None:
         kbd = Keyboard()
@@ -1625,6 +1635,8 @@ def main():
         while not app.quit:
             if getattr(kbd, "closed", False):     # desktop window closed
                 break
+            if args.standalone:
+                kbd = prefer_builtin(kbd)
             app.refresh()
             fb.show(app.render())
             radar = (app.screen == 0 and app.facts.get("link", {}).get("up")

@@ -58,7 +58,8 @@ class PortLog:
 
     def _load(self):
         try:
-            with open(self.path, newline="") as f:
+            # Excel may save it back as cp1252, or as UTF-8 with a BOM.
+            with open(self.path, newline="", encoding="utf-8-sig", errors="replace") as f:
                 self.rows = list(csv.DictReader(f))
         except OSError:
             self.rows = []
@@ -81,7 +82,7 @@ class PortLog:
                 os.makedirs(d, exist_ok=True)
                 self._chown(d)
             new = not os.path.exists(self.path) or os.path.getsize(self.path) == 0
-            with open(self.path, "a", newline="") as f:
+            with open(self.path, "a", newline="", encoding="utf-8") as f:
                 w = csv.DictWriter(f, fieldnames=FIELDS)
                 if new:
                     w.writeheader()

@@ -22,6 +22,12 @@ The port log uses the build computer's time zone. Another one:
 | `customize.sh` | turns plain Debian into the image |
 | `check.sh`, `smoke/` | checks on the result, and the QEMU boot |
 
+## What the tests can't show
+
+QEMU has no CardputerZero LCD, keyboard, Ethernet chip, battery or power
+switch: there the app draws on HDMI. After changing the kernel, drivers,
+`config.txt` or `cmdline.txt`, boot a real device.
+
 ## Updating
 
 The kernel, its headers and M5Stack's drivers move together: change them in

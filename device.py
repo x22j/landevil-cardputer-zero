@@ -127,7 +127,9 @@ def _keyboard_paths():
 class Keyboard:
     def __init__(self):
         self.fds = []
-        for p in _keyboard_paths():
+        paths = _keyboard_paths()
+        self.builtin = paths == [CARDPUTER_KBD]
+        for p in paths:
             try:
                 self.fds.append(os.open(p, os.O_RDONLY | os.O_NONBLOCK))
             except OSError:
@@ -159,6 +161,15 @@ class Keyboard:
     def close(self):
         for fd in self.fds:
             os.close(fd)
+
+
+def prefer_builtin(kbd):
+    """`kbd`, or the CardputerZero's own keyboard if it has appeared since.
+    An app started at boot can be ready before the keyboard driver is."""
+    if kbd.builtin or not os.path.exists(CARDPUTER_KBD):
+        return kbd
+    kbd.close()
+    return Keyboard()
 
 
 # Linux input keycodes -> characters (unshifted, shifted). Only what a
