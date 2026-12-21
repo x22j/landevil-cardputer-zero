@@ -167,7 +167,8 @@ class Battery(unittest.TestCase):
         for joined in (False, True):
             if joined:
                 a.vjoin = landevil._Done({"state": "up", "vid": 4094, "iface": "eth0.4094",
-                                        "ack": {"yiaddr": "10.30.0.57"}})
+                                        "ack": {"yiaddr": "10.30.0.57", "prefix": 24,
+                                                "router": ["10.30.0.1"]}})
             for a.screen in range(len(landevil.SCREENS)):
                 a.battery = None
                 plain = a.render().crop((200, 0, 320, 18)).tobytes()
