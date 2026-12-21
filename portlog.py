@@ -7,13 +7,16 @@ on the LOG screen ("Rm 214 jack B"). The file opens in any spreadsheet.
 
 Location: ~/landevil/ports.csv of the *desktop* user. The app may run
 under sudo, so SUDO_USER's home is used and the file is chowned back,
-keeping it easy to scp off as that user.
+keeping it easy to scp off as that user. In the standalone image it is
+ports.csv on the LANDEVIL partition instead (LANDEVIL_DATA).
 """
 
 import csv
 import os
 import pwd
 import time
+
+import appliance
 
 FIELDS = ["time", "label", "switch", "port", "port_descr", "vlan", "voice_vlan",
           "mgmt_ip", "proto", "link", "switch_link", "poe", "ip", "gateway",
@@ -39,19 +42,24 @@ def _owner():
 class PortLog:
     def __init__(self, path=None):
         home, self.uid, self.gid = _owner()
-        self.path = path or os.environ.get("LANDEVIL_LOG") or os.path.join(home, "landevil", "ports.csv")
+        folder = appliance.data_dir() or os.path.join(home, "landevil")
+        self.path = path or os.environ.get("LANDEVIL_LOG") or os.path.join(folder, "ports.csv")
         self.rows = []
         self.error = None
         self._last_auto = None
         self._load()
 
     def display_path(self):
+        data = appliance.data_dir()
+        if data and self.path.startswith(data + os.sep):
+            return "LANDEVIL" + self.path[len(data):]
         home = _owner()[0]
         return "~" + self.path[len(home):] if self.path.startswith(home) else self.path
 
     def _load(self):
         try:
-            with open(self.path, newline="") as f:
+            # Excel may save it back as cp1252, or as UTF-8 with a BOM.
+            with open(self.path, newline="", encoding="utf-8-sig", errors="replace") as f:
                 self.rows = list(csv.DictReader(f))
         except OSError:
             self.rows = []
@@ -74,11 +82,13 @@ class PortLog:
                 os.makedirs(d, exist_ok=True)
                 self._chown(d)
             new = not os.path.exists(self.path) or os.path.getsize(self.path) == 0
-            with open(self.path, "a", newline="") as f:
+            with open(self.path, "a", newline="", encoding="utf-8") as f:
                 w = csv.DictWriter(f, fieldnames=FIELDS)
                 if new:
                     w.writeheader()
                 w.writerow(row)
+                f.flush()
+                os.fsync(f.fileno())       # the power may go right after a jack is logged
             if new:
                 self._chown(self.path)
             self.rows.append(row)

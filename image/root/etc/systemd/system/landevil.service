@@ -1,0 +1,14 @@
+[Unit]
+Description=LAN Devil
+# Ordering only: without the LANDEVIL partition the app still starts.
+After=data.mount
+StartLimitIntervalSec=0
+
+[Service]
+Environment=LANDEVIL_DATA=/data PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/landevil/landevil.py --standalone
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=multi-user.target

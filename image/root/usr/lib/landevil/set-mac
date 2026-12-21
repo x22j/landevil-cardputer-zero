@@ -1,0 +1,14 @@
+#!/bin/sh
+# The Ethernet chip has no address of its own and makes up a new one at every
+# plug. Give this unit a fixed one from the board's serial number, so it keeps
+# its DHCP lease and stays one device to a switch's port security.
+# Arguments are for the image checks: SERIAL_FILE OUTPUT_FILE
+serial=${1:-/proc/device-tree/serial-number}
+out=${2:-/run/systemd/network/10-lan.link}
+mkdir -p "$(dirname "$out")"
+s=$(tr -d '\000\n' < "$serial" 2>/dev/null | grep -oiE '[0-9a-f]{10}$')
+{
+    printf '[Match]\nProperty=ID_VENDOR_ID=0fe6 ID_MODEL_ID=9900\n\n[Link]\nName=eth0\n'
+    # 02: a locally administered address
+    [ -z "$s" ] || echo "MACAddress=02:$(echo "$s" | sed 's/../&:/g; s/:$//')"
+} > "$out"
