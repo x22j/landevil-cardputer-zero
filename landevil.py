@@ -12,7 +12,7 @@ a CSV log of every port you visit. 802.1X ports are flagged on STAT.
 Keys:  Left/Right or Tab  switch screen    Up/Down  scroll / select
        Enter              run              Esc      cancel / back
        Ctrl+S or Print    save a screenshot to ~/landevil/screenshots/
-       hold Esc           exit to launcher
+       hold Esc           exit to launcher (standalone image: power menu)
 
   landevil.py                 run on the device (APPLaunch starts it via sudo)
   landevil.py --window        run fullscreen in a desktop window (uConsole)
@@ -49,6 +49,10 @@ from ui import (AMBER, BG, BLUE, DIM, DKAMBER, DKGREEN, DKRED, FAINT, GREEN, H, 
 VERSION = "0.3.3"
 SCREENS = ["STAT", "DHCP", "VLAN", "PING", "NET", "ARP", "PORT", "LOG"]
 LONG_PRESS = 0.8
+POWER_MENU = ["Power off", "Restart", "Cancel"]   # standalone image: hold Esc
+GOODBYE = {"poweroff": ("Shutting down", "Then slide the side switch off"),
+           "reboot": ("Restarting", "")}
+BATTERY_EVERY = 10                          # s between battery reads
 KEY_S, KEY_X, KEY_I, KEY_L = 31, 45, 23, 38
 # The Cardputer prints its arrows on these letters (Fn layer): F up, X down,
 # Z left, C right. With letter_nav on they also work without Fn.
@@ -104,8 +108,13 @@ class Job:
 # ---------------------------------------------------------------------------
 
 class App:
-    def __init__(self, demo=None, welcome=False, letter_nav=True):
+    def __init__(self, demo=None, welcome=False, letter_nav=True, standalone=False):
         self.demo = demo
+        self.standalone = standalone       # the whole-device image: nothing to exit to
+        self.menu = None                   # power menu: highlighted entry, None = closed
+        self.exit_action = None            # "poweroff" / "reboot" once chosen
+        self.battery = None                # (percent, charging)
+        self.battery_at = None
         self.letter_nav = letter_nav       # F/X/Z/C are arrows (Cardputer keyboard)
         self.typing = False                # ...except while editing a text field
         self.welcome = welcome             # first-launch permissions pop-up showing
@@ -166,6 +175,8 @@ class App:
             self.facts = self.demo["facts"]
             return
         now = time.monotonic()
+        if self.standalone and (self.battery_at is None or now - self.battery_at >= BATTERY_EVERY):
+            self.battery, self.battery_at = appliance.battery(), now
         link = netdiag.link_info(self.iface)
         if self._was_up is not None and link["up"] != self._was_up:
             self.link_changed_at = now
@@ -295,6 +306,9 @@ class App:
             return
         if self.ctrl:                      # no other Ctrl shortcuts; don't type them
             return
+        if self.menu is not None:
+            self.menu_key(code, value)
+            return
         if self.welcome:
             self.welcome_key(code, value)
             return
@@ -352,6 +366,38 @@ class App:
                     self.typing = can_type
                     if len(self.fields[name]) < maxlen:
                         self.fields[name] += c
+
+    # ---- power menu (standalone image) ----------------------------------
+
+    def menu_key(self, code, value):
+        """Up/Down pick, Enter runs, Esc closes. Probes keep running behind it."""
+        if value == 0:
+            return
+        code = LETTER_ARROWS.get(code, code)
+        if code == KEY["UP"]:
+            self.menu = max(0, self.menu - 1)
+        elif code == KEY["DOWN"]:
+            self.menu = min(len(POWER_MENU) - 1, self.menu + 1)
+        elif value == 1 and code == KEY["ESC"]:
+            self.menu = None
+        elif value == 1 and code in (KEY["ENTER"], KEY["KPENTER"]):
+            self.exit_action = {0: "poweroff", 1: "reboot"}.get(self.menu)
+            self.quit = self.exit_action is not None
+            self.menu = None
+
+    def draw_menu(self, d):
+        w, h, row = 150, 92, 20
+        x, y = (W - w) // 2, (H - h) // 2
+        d.rounded_rectangle([x, y, x + w, y + h], radius=5, fill=PANEL, outline=AMBER)
+        for i, label in enumerate(POWER_MENU):
+            ry = y + 8 + i * row
+            on = i == self.menu
+            if on:
+                d.rounded_rectangle([x + 8, ry, x + w - 8, ry + row - 3], radius=3, fill=AMBER)
+            d.text((x + 16, ry + 2), label, font=font("bold", 11), fill=BG if on else TEXT)
+        kx = keycap(d, x + 10, y + h - 18, "F", "up")
+        kx = keycap(d, kx, y + h - 18, "X", "down")
+        keycap(d, kx, y + h - 18, "Enter", "ok")
 
     # ---- first-launch pop-up --------------------------------------------
 
@@ -548,7 +594,10 @@ class App:
     def tick(self):
         """Long-press Esc detection that works even without key repeat."""
         if self.esc_down is not None and time.monotonic() - self.esc_down >= LONG_PRESS:
-            self.quit = True
+            if self.standalone:
+                self.esc_down, self.menu = None, 0
+            else:
+                self.quit = True
         self.on_joined()
         self.install_done()
 
@@ -568,6 +617,8 @@ class App:
         self.draw_footer(d)
         if self.welcome:
             self.draw_welcome(img, d)
+        if self.menu is not None:
+            self.draw_menu(d)
         if self.esc_down is not None:            # long-press progress
             frac = min(1.0, (time.monotonic() - self.esc_down) / LONG_PRESS)
             d.rectangle([0, H - 2, int(W * frac), H], fill=RED)
@@ -578,6 +629,8 @@ class App:
         paste_asset(img, "logo120.png", (15, 15), (3, 2))
         f = font("bold", 9)
         x = W - 3
+        if self.battery:
+            x = self.draw_battery(d, x)
         for i in reversed(range(len(SCREENS))):
             label = SCREENS[i]
             if label == "VLAN" and self.joined:
@@ -601,6 +654,18 @@ class App:
             d.text((22 + d.textlength("LAN ", font=tf), 3), "DEVIL", font=tf, fill=RED)
         d.line([0, 18, W, 18], fill=LINE)
 
+    def draw_battery(self, d, right):
+        """Percent inside a battery outline, green on the charger, red when low.
+        Returns the x where the tabs may end."""
+        pct, charging = self.battery
+        col = GREEN if charging else RED if pct <= 15 else TEXT
+        x = right - 24
+        d.rounded_rectangle([x, 3, x + 21, 14], radius=2, outline=col)
+        d.rectangle([x + 22, 7, x + 23, 10], fill=col)
+        f = font("bold", 8)
+        d.text((x + 11 - d.textlength(str(pct), font=f) / 2, 4), str(pct), font=f, fill=col)
+        return x - 3
+
     def draw_footer(self, d):
         y = H - 13
         d.line([0, H - 16, W, H - 16], fill=LINE)
@@ -608,7 +673,7 @@ class App:
         job = self.jobs.get(name)
         now = time.monotonic()
         if now < self.hint_until:
-            d.text((5, y), "Hold Esc to exit LAN Devil", font=font("bold", 9), fill=AMBER)
+            d.text((5, y), "Hold Esc for the power menu" if self.standalone else "Hold Esc to exit LAN Devil", font=font("bold", 9), fill=AMBER)
             return
         if self.flash and now < self.flash[2]:
             d.text((5, y), fit(d, self.flash[0], font("bold", 9), W - 10), font=font("bold", 9),
@@ -643,7 +708,7 @@ class App:
         if name in ("ARP", "DHCP", "LOG", "NET"):
             x = keycap(d, x, y, "ud", "scroll")
         elif name == "STAT":
-            keycap(d, x, y, "Esc", "hold to exit")
+            keycap(d, x, y, "Esc", "hold: power" if self.standalone else "hold to exit")
 
     # ---- first-launch pop-up --------------------------------------------
 
@@ -1340,6 +1405,14 @@ def splash():
     return img
 
 
+def message(title, detail=""):
+    """The last frame before the standalone image halts or restarts."""
+    img, d = canvas()
+    for text, f, y, col in ((title, font("bold", 16), 58, TEXT), (detail, font("sans", 11), 88, AMBER)):
+        d.text(((W - d.textlength(text, font=f)) / 2, y), text, font=f, fill=col)
+    return img
+
+
 # ---------------------------------------------------------------------------
 # Preview: deterministic screenshots with demo data
 # ---------------------------------------------------------------------------
@@ -1483,6 +1556,14 @@ def preview(out_dir):
     app.fields["LOG"] = "Rm 216 jack A"
     shots.append(("log", app.render()))
 
+    app.screen = SCREENS.index("STAT")
+    app.standalone, app.battery = True, (87, False)
+    shots.append(("battery", app.render()))
+    app.battery, app.menu = (9, False), 0
+    app.vjoin = _Done({"state": "up", "vid": 4094, "iface": "eth0.4094"})
+    shots.append(("power-menu", app.render()))
+    shots.append(("power-off", message(*GOODBYE["poweroff"])))
+
     for name, img in shots:
         p = os.path.join(out_dir, f"{name}.png")
         img.save(p)
@@ -1501,6 +1582,8 @@ def main():
     ap.add_argument("--scale", type=int, help="window scale factor (default: fit the screen)")
     ap.add_argument("--welcome", action="store_true",
                     help="show the first-launch permissions pop-up again")
+    ap.add_argument("--standalone", action="store_true",
+                    help="running as the whole device (see image/): hold Esc for a power menu")
     args = ap.parse_args()
     if args.preview:
         preview(args.preview)
@@ -1526,8 +1609,8 @@ def main():
     shown_at = time.monotonic()
     if kbd is None:
         kbd = Keyboard()
-    app = App(welcome=args.welcome or not firstrun.seen(),
-              letter_nav=kbd is not fb)
+    app = App(welcome=not args.standalone and (args.welcome or not firstrun.seen()),
+              letter_nav=kbd is not fb, standalone=args.standalone)
 
     def on_signal(*_):
         app.quit = True
@@ -1555,7 +1638,11 @@ def main():
     finally:
         app.shutdown()
         try:
-            fb.show(Image.new("RGB", (fb.w, fb.h), (0, 0, 0)))
+            if app.exit_action:
+                fb.show(message(*GOODBYE[app.exit_action]))
+                appliance.power(app.exit_action)
+            else:
+                fb.show(Image.new("RGB", (fb.w, fb.h), (0, 0, 0)))
         finally:
             fb.close()
             if kbd is not fb:
